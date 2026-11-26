@@ -1,0 +1,1504 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#070d19">
+    <title>جدار فن البكسل التفاعلي | IT Club - مهرجان الأنشطة الطلابية</title>
+    <script>
+        // روابط صفحة الزائر القديمة (?mode=mobile) تُحوَّل إلى ملف الجمهور
+        if (new URLSearchParams(location.search).get("mode") === "mobile") {
+            window.redirectingToVisitor = true;
+            location.replace("visitor.html" + location.search);
+        }
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=JetBrains+Mono:wght@600;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --bg-dark: #070d19; }
+
+        body {
+            font-family: 'Cairo', system-ui, sans-serif;
+            background-color: var(--bg-dark);
+            color: #f8fafc;
+            background-image:
+                radial-gradient(circle at 15% 20%, rgba(6, 182, 212, 0.12) 0%, transparent 40%),
+                radial-gradient(circle at 85% 80%, rgba(37, 99, 235, 0.14) 0%, transparent 45%),
+                linear-gradient(to right, rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
+            background-size: auto, auto, 32px 32px, 32px 32px;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ضمان إخفاء العناصر التي تحمل خاصية hidden حتى مع أصناف العرض */
+        [hidden] { display: none !important; }
+
+        .font-mono-code { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+
+        /* حجم اللوحة يتكيف مع ارتفاع شاشة البوث */
+        .board-wrap { width: min(100%, max(320px, calc(100vh - 390px))); }
+
+        /* حواف حادة للبكسلات دون تنعيم */
+        #pixelCanvas, #fxCanvas { image-rendering: pixelated; }
+
+        .canvas-glow {
+            box-shadow: 0 0 40px rgba(6, 182, 212, 0.18);
+            transition: box-shadow 0.6s ease;
+        }
+        .canvas-completed {
+            box-shadow: 0 0 70px rgba(34, 211, 238, 0.55), 0 0 120px rgba(59, 130, 246, 0.35);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .animate-bounce, .animate-pulse { animation: none !important; }
+        }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #38bdf8; }
+    </style>
+</head>
+<body class="selection:bg-cyan-500 selection:text-slate-950">
+
+    <!-- تظهر هذه الرسالة فقط إذا لم تعمل برمجة الصفحة (عرض الملف كمعاينة) -->
+    <div id="staticNotice" style="max-width:520px;margin:24px auto;padding:20px;background:#451a03;border:2px solid #f59e0b;border-radius:18px;color:#fef3c7;line-height:1.9">
+        <h2>⚠️ لوحة البوث غير مفعّلة هنا</h2>
+        <p>افتح الصفحة في متصفح حقيقي (Chrome أو Edge أو Safari)، لا في عارض ملفات مثل Google Drive.</p>
+    </div>
+
+    <!-- ============ التنبيه العائم ============ -->
+    <div id="toastBox" role="status" aria-live="polite" class="fixed top-5 inset-x-0 flex justify-center px-4 z-[70] pointer-events-none opacity-0 -translate-y-4 transition-all duration-300">
+        <div class="bg-slate-900/95 border border-cyan-400/50 text-cyan-100 px-5 py-2.5 rounded-2xl shadow-2xl flex items-center gap-2.5 text-sm font-bold backdrop-blur-md">
+            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 shrink-0"></span>
+            <span id="toastMessage"></span>
+        </div>
+    </div>
+
+    <!-- ============ نافذة التأكيد ============ -->
+    <div id="confirmModal" hidden role="dialog" aria-modal="true" aria-labelledby="confirmTitle" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-sm w-full p-6 shadow-2xl text-center">
+            <div class="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto mb-4 text-xl font-bold">!</div>
+            <h3 id="confirmTitle" class="text-lg font-extrabold text-white mb-2"></h3>
+            <p id="confirmMessage" class="text-slate-400 text-sm mb-6 leading-relaxed"></p>
+            <div class="flex gap-3">
+                <button type="button" id="confirmOkBtn" class="flex-1 bg-rose-600 hover:bg-rose-500 text-white font-bold py-2.5 rounded-xl transition cursor-pointer"></button>
+                <button type="button" id="confirmCancelBtn" class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-2.5 rounded-xl transition cursor-pointer">إلغاء</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ تكبير الباركود ============ -->
+    <div id="qrModal" hidden role="dialog" aria-modal="true" aria-label="الباركود مكبراً" class="fixed inset-0 bg-slate-950/95 z-40 flex flex-col items-center justify-center gap-5 p-4 cursor-pointer">
+        <h3 class="text-2xl sm:text-4xl font-black text-white text-center">امسح الباركود وشارك في اللوحة 🎨</h3>
+        <div class="bg-white p-5 rounded-3xl shadow-2xl">
+            <img id="qrModalImg" alt="باركود صفحة الزوار" class="w-[min(80vw,70vh)] h-[min(80vw,70vh)] object-contain">
+        </div>
+        <p class="text-slate-400 text-sm">انقر في أي مكان أو اضغط Esc للإغلاق</p>
+    </div>
+
+    <!-- ============ شاشة البوث ============ -->
+    <div id="boothMainView" hidden class="flex flex-col min-h-screen">
+        <header class="border-b border-slate-800/80 bg-slate-950/75 backdrop-blur-md sticky top-0 z-30">
+            <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-700 flex items-center justify-center shadow-lg shadow-cyan-500/20 border border-cyan-300/30">
+                        <span dir="ltr" class="font-mono-code font-extrabold text-white text-lg tracking-tighter">&lt;/&gt;</span>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="font-black text-base sm:text-lg text-white">جدار فن البكسل</h1>
+                            <span class="text-[11px] font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 px-2 py-0.5 rounded-full">IT Club</span>
+                        </div>
+                        <p class="text-xs text-slate-400">بوث جماعة تقنية المعلومات • مهرجان الأنشطة الطلابية</p>
+                    </div>
+                </div>
+
+                <!-- تبويبات أيام المهرجان (تُبنى برمجياً) -->
+                <nav id="daySelector" aria-label="أيام المهرجان" class="flex items-center bg-slate-900/90 p-1 rounded-2xl border border-slate-800 overflow-x-auto max-w-full"></nav>
+
+                <div class="flex items-center gap-2">
+                    <button type="button" id="toggleSidebarBtn" aria-pressed="true" title="إظهار أو إخفاء الشريط الجانبي" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer">
+                        <span>🔗</span><span>لوحة المشاركة</span>
+                    </button>
+                    <button type="button" id="fullscreenBtn" title="وضع ملء الشاشة للبوث" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer">
+                        <span>⛶</span><span id="fullscreenText">ملء الشاشة</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-4 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <!-- ===== قسم اللوحة ===== -->
+            <section id="boardSection" class="lg:col-span-8 min-w-0 flex flex-col items-center bg-slate-900/60 border border-slate-800/90 rounded-3xl p-4 sm:p-5 backdrop-blur-sm shadow-xl">
+                <div class="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+                    <div class="min-w-0">
+                        <span id="dayBadge" class="text-xs font-bold text-cyan-400 block mb-0.5"></span>
+                        <h2 id="boardTitle" class="text-lg sm:text-xl font-black text-white break-words"></h2>
+                    </div>
+
+                    <div class="flex items-center justify-center gap-3 bg-slate-950/80 border border-slate-800 px-4 py-2 rounded-2xl shrink-0">
+                        <div class="text-center">
+                            <span class="text-[11px] text-slate-400 block">نسبة الاكتمال</span>
+                            <span id="percentText" dir="ltr" class="font-mono-code text-lg font-extrabold text-cyan-400">0%</span>
+                        </div>
+                        <div class="w-px h-7 bg-slate-800"></div>
+                        <div class="text-center">
+                            <span class="text-[11px] text-slate-400 block">البكسلات المكشوفة</span>
+                            <span id="pixelsCountText" dir="ltr" class="font-mono-code text-sm font-bold text-slate-200"></span>
+                        </div>
+                        <div class="w-px h-7 bg-slate-800"></div>
+                        <div class="text-center">
+                            <span class="text-[11px] text-slate-400 block">نقرات الزوار</span>
+                            <span id="clicksCountText" class="font-mono-code text-sm font-bold text-emerald-400">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="progressTrack" role="progressbar" aria-label="تقدم اللوحة" aria-valuemin="0" aria-valuemax="100" class="w-full h-3 bg-slate-950 rounded-full overflow-hidden border border-slate-800 mb-4 p-0.5">
+                    <div id="progressBar" class="h-full rounded-full bg-gradient-to-l from-cyan-400 via-blue-500 to-indigo-500 transition-all duration-300" style="width:0%"></div>
+                </div>
+
+                <div id="canvasWrap" class="board-wrap relative aspect-square">
+                    <canvas id="pixelCanvas" aria-label="لوحة البكسل، انقر لإضافة بكسلات" class="absolute inset-0 w-full h-full rounded-xl bg-slate-950 canvas-glow cursor-pointer"></canvas>
+                    <canvas id="fxCanvas" aria-hidden="true" class="absolute inset-0 w-full h-full rounded-xl pointer-events-none"></canvas>
+
+                    <div id="startOverlay" class="absolute inset-0 rounded-xl bg-slate-950/75 flex flex-col items-center justify-center p-6 text-center pointer-events-none transition-opacity duration-500">
+                        <div class="w-14 h-14 rounded-2xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-2xl mb-3 animate-bounce">✨</div>
+                        <h3 class="text-lg sm:text-2xl font-black text-white mb-1">اللوحة بانتظار لمستكم!</h3>
+                        <p class="text-xs sm:text-sm text-slate-300 max-w-xs leading-relaxed">
+                            امسح الباركود بهاتفك واضغط زر <span class="text-cyan-400 font-bold">أضف بكسل</span> لتكشف اللوحة تدريجياً.
+                        </p>
+                    </div>
+
+                    <div id="completeBanner" hidden class="absolute bottom-4 inset-x-4 bg-slate-950/90 border border-cyan-400/60 rounded-2xl p-3 text-center shadow-2xl pointer-events-none">
+                        <p class="text-sm sm:text-lg font-black text-cyan-300">🎉 اكتملت لوحة اليوم بنجاح بمشاركة زوار البوث!</p>
+                    </div>
+                </div>
+
+                <!-- شريط تحكم المنظمين -->
+                <div class="w-full mt-4 pt-4 border-t border-slate-800/80 flex flex-col gap-3 text-xs">
+                    <div class="flex flex-wrap items-stretch justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-2 bg-slate-950/80 border border-slate-800 px-3 py-2 rounded-xl">
+                            <label for="pixelsPerClick" class="text-slate-400 font-semibold">بكسلات لكل نقرة:</label>
+                            <select id="pixelsPerClick" class="bg-slate-900 text-cyan-300 font-bold rounded-lg px-2 py-1 border border-slate-700 cursor-pointer">
+                                <option value="32">32 (جمهور كبير جداً)</option>
+                                <option value="64">64 (متوسط - مثالي)</option>
+                                <option value="128">128 (سريع)</option>
+                                <option value="256">256 (سريع جداً)</option>
+                                <option value="512">512 (عرض تجريبي)</option>
+                                <option value="1024">1024 (اختبار)</option>
+                            </select>
+                            <span id="tapsEstimate" class="text-slate-500"></span>
+                        </div>
+
+                        <!-- دقة الشبكة: اليمين وضوح أعلى، واليسار بكسلات أكبر -->
+                        <div class="flex items-center gap-2.5 bg-slate-950/80 border border-cyan-500/30 px-3 py-2 rounded-xl grow sm:grow-0">
+                            <label for="gridResolutionSlider" class="text-cyan-300 font-bold whitespace-nowrap">دقة الشبكة:</label>
+                            <input id="gridResolutionSlider" dir="ltr" type="range" min="60" max="220" step="10" value="160" title="يميناً: وضوح أعلى — يساراً: بكسلات أكبر" class="grow w-24 sm:w-36 accent-cyan-400 cursor-pointer">
+                            <span id="gridResolutionLabel" dir="ltr" class="font-mono-code text-cyan-200 font-extrabold min-w-[70px] text-center">160×160</span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-end gap-2">
+                        <button type="button" id="uploadImageBtn" class="px-3 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 font-bold cursor-pointer transition">🖼️ رفع صورة مخصصة</button>
+                        <input type="file" id="customImageInput" accept="image/*" hidden>
+                        <button type="button" id="removeImageBtn" hidden class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold transition cursor-pointer">🗂️ العودة للوحة الأصلية</button>
+                        <button type="button" id="peekBtn" aria-pressed="false" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold transition cursor-pointer">👁️ معاينة اللوحة</button>
+                        <button type="button" id="resetBtn" class="px-3 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-900/60 border border-rose-800/60 text-rose-300 font-bold transition cursor-pointer">↺ تصفير اليوم</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===== الشريط الجانبي: المشاركة ===== -->
+            <aside id="shareSidebar" class="lg:col-span-4 min-w-0 flex flex-col gap-5">
+                <div class="bg-slate-900/90 border border-cyan-500/30 rounded-3xl p-5 shadow-xl">
+                    <div class="flex items-center justify-between gap-2 mb-4">
+                        <span class="text-xs font-extrabold text-cyan-400 flex items-center gap-1.5" role="status" aria-live="polite">
+                            <span id="hostStatusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+                            <span id="hostStatusText">جاري تجهيز رابط البث...</span>
+                        </span>
+                        <span id="connectedPeersBadge" class="text-[11px] bg-slate-800 text-slate-200 font-bold px-2.5 py-1 rounded-full whitespace-nowrap">0 متصل</span>
+                    </div>
+
+                    <h4 class="font-black text-base text-white mb-3">شارك في اللوحة من هاتفك</h4>
+
+                    <!-- مربع الباركود المخصص -->
+                    <div class="mx-auto w-full max-w-[250px] mb-3">
+                        <button type="button" id="qrEmptyBox" class="w-full aspect-square rounded-2xl border-2 border-dashed border-slate-600 hover:border-cyan-400 bg-slate-950/70 flex flex-col items-center justify-center gap-2 p-4 text-center transition cursor-pointer">
+                            <span class="text-4xl">🔳</span>
+                            <span class="text-sm font-black text-white">ارفع صورة الباركود (QR)</span>
+                            <span class="text-[11px] text-slate-400 leading-relaxed">أنشئ الباركود من رابط الزوار أدناه، ثم ارفع صورته هنا</span>
+                        </button>
+                        <button type="button" id="qrDisplayBox" hidden title="انقر لتكبير الباركود" class="w-full aspect-square rounded-2xl bg-white p-3 shadow-lg cursor-zoom-in">
+                            <img id="qrImage" alt="باركود صفحة الزوار" class="w-full h-full object-contain">
+                        </button>
+                        <div id="qrActions" hidden class="flex gap-2 mt-2">
+                            <button type="button" id="qrReplaceBtn" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 cursor-pointer">استبدال الباركود</button>
+                            <button type="button" id="qrRemoveBtn" class="flex-1 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/60 border border-rose-800/60 text-xs font-bold text-rose-300 cursor-pointer">حذف</button>
+                        </div>
+                        <input type="file" id="qrFileInput" accept="image/*" hidden>
+                    </div>
+                    <p id="qrStaleWarning" hidden class="text-[11px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl p-2 mb-3 leading-relaxed">
+                        ⚠️ تغيّر رابط الزوار بعد رفع هذا الباركود. أنشئ باركوداً جديداً من الرابط الحالي ثم استبدله.
+                    </p>
+
+                    <label for="shareLinkInput" class="text-[11px] text-slate-400 font-semibold block mb-1">رابط الزوار</label>
+                    <div class="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl p-1.5 mb-2">
+                        <input id="shareLinkInput" type="text" readonly dir="ltr" class="bg-transparent text-[11px] text-slate-300 font-mono-code w-full min-w-0 px-2 focus:outline-none">
+                        <button type="button" id="copyShareLinkBtn" class="bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition cursor-pointer">نسخ الرابط</button>
+                    </div>
+                    <p id="localLinkWarning" hidden class="text-[11px] font-bold text-amber-300 mb-2 leading-relaxed">
+                        ⚠️ هذا رابط محلي ولن يفتح على هواتف الزوار. أدخل رابط الصفحة المنشورة في الإعدادات أدناه.
+                    </p>
+                    <button type="button" id="openMobilePreviewBtn" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-cyan-300 transition cursor-pointer">معاينة صفحة الزائر في نافذة جديدة ↗</button>
+
+                    <details id="linkSettings" class="mt-3 text-xs">
+                        <summary class="cursor-pointer text-slate-300 font-bold">⚙️ إعدادات الرابط (قبل إنشاء الباركود)</summary>
+                        <div class="mt-3 flex flex-col gap-3">
+                            <div>
+                                <label for="publicUrlInput" class="text-slate-400 block mb-1">رابط الموقع المنشور أو ملف visitor.html (مثل GitHub Pages)</label>
+                                <input id="publicUrlInput" type="url" dir="ltr" placeholder="https://username.github.io/pixel-wall/" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 font-mono-code text-[11px] text-slate-200">
+                                <span class="text-[11px] text-slate-500">اتركه فارغاً إذا كان <bdi dir="ltr">visitor.html</bdi> بجانب هذه الصفحة.</span>
+                            </div>
+                            <div>
+                                <label for="roomIdInput" class="text-slate-400 block mb-1">رمز البوث (ثابت ومحفوظ على هذا الجهاز)</label>
+                                <div class="flex gap-1.5">
+                                    <input id="roomIdInput" type="text" dir="ltr" maxlength="40" spellcheck="false" class="w-full min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 font-mono-code text-[11px] text-slate-200">
+                                    <button type="button" id="newRoomBtn" class="shrink-0 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold text-slate-200 cursor-pointer">رمز جديد</button>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+
+                <div class="bg-slate-900/80 border border-slate-800 rounded-3xl p-5 shadow-xl">
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                            <h3 class="font-extrabold text-sm text-white">تجربة سريعة من الحاسوب</h3>
+                        </div>
+                        <span class="text-[11px] bg-slate-800 text-slate-400 px-2.5 py-0.5 rounded-full">أو مفتاح المسافة</span>
+                    </div>
+                    <div class="flex flex-col gap-2">
+                        <button type="button" id="simTapBtn" class="w-full py-3 rounded-xl bg-gradient-to-l from-cyan-500 to-blue-600 hover:brightness-110 text-white text-sm font-black transition cursor-pointer">👆 أضف بكسلات</button>
+                        <button type="button" id="autoSimulateBtn" class="w-full py-2.5 rounded-xl bg-slate-950 hover:bg-slate-900 border border-slate-800 text-cyan-300 text-xs font-bold transition cursor-pointer">⚡ <span id="autoSimText">محاكاة توافد 30 زائراً</span></button>
+                    </div>
+                </div>
+            </aside>
+        </main>
+
+        <footer class="border-t border-slate-900 py-3 px-4 text-center text-xs text-slate-500">
+            جماعة تقنية المعلومات (IT Club) • فعالية جدار فن البكسل • 6 – 9 ديسمبر
+        </footer>
+    </div>
+
+<script>
+(() => {
+    "use strict";
+
+    // =====================================================================
+    // 1) الإعدادات العامة
+    // =====================================================================
+    const VISITOR_PAGE = "visitor.html";             // ملف صفحة الجمهور
+    const APP_KEY = "itclub_pw_v6";                  // بادئة مفاتيح التخزين (تحمل رقم الإصدار)
+    const CHANNEL_NAME = "itclub_pixel_wall_v6";     // قناة الاحتياط المحلية
+    const GRID = { min: 60, max: 220, step: 10, def: 160 };
+    const PER_CLICK_OPTIONS = [32, 64, 128, 256, 512, 1024];
+    const SAVE_DEBOUNCE_MS = 400;                    // تأخير الكتابة في التخزين
+    const SAVE_MAX_WAIT_MS = 2000;                   // أقصى انتظار أثناء النقر المتواصل
+    const HEARTBEAT_MS = 4000;                       // نبضة الزائر
+    const STALE_MS = 13000;                          // مهلة اعتبار الاتصال منقطعاً
+    const FLASH_MS = 550;                            // مدة وميض البكسلات الجديدة
+
+    // خادم TURN (من Metered): يُستخدم عندما تمنع الشبكة الاتصال المباشر.
+    // يجب أن تتطابق هذه القيم في الملفين، ويُنصح بحذفها من لوحة Metered بعد المهرجان.
+    const TURN_LOGIN = { username: "6804d42d0c6c177e96689faf", credential: "Cx/CaAH/tts2s5oi" };
+    const PEER_OPTIONS = {
+        config: {
+            iceServers: [
+                { urls: "stun:stun.relay.metered.ca:80" },
+                { urls: "turn:global.relay.metered.ca:80", ...TURN_LOGIN },
+                { urls: "turn:global.relay.metered.ca:80?transport=tcp", ...TURN_LOGIN },
+                { urls: "turn:global.relay.metered.ca:443", ...TURN_LOGIN },
+                { urls: "turns:global.relay.metered.ca:443?transport=tcp", ...TURN_LOGIN }
+            ]
+        }
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    // =====================================================================
+    // 2) أدوات مساعدة
+    // =====================================================================
+    // تغليف آمن للتخزين المحلي (قد يكون ممتلئاً أو محظوراً)
+    const store = {
+        get(key) {
+            try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+        },
+        set(key, value) {
+            try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
+        },
+        remove(key) {
+            try { localStorage.removeItem(key); } catch { /* تجاهل */ }
+        },
+        keys(prefix) {
+            try { return Object.keys(localStorage).filter((k) => k.startsWith(prefix)); } catch { return []; }
+        }
+    };
+
+    function randomId(length) {
+        const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+        const bytes = crypto.getRandomValues(new Uint8Array(length));
+        return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+    }
+
+    // قناة البث المحلية (تعمل بين نوافذ المتصفح نفسه)
+    function openChannel() {
+        try { return "BroadcastChannel" in window ? new BroadcastChannel(CHANNEL_NAME) : null; }
+        catch { return null; }
+    }
+
+    // مصدر احتياطي لمكتبة الاتصال إذا تعطل المصدر الأساسي
+    let peerFallback = null;
+    function loadPeerFallback() {
+        if (!peerFallback) {
+            peerFallback = new Promise((resolve) => {
+                const tag = document.createElement("script");
+                const done = () => {
+                    clearTimeout(timer);
+                    if (!window.Peer) { peerFallback = null; tag.remove(); }
+                    resolve(Boolean(window.Peer));
+                };
+                const timer = setTimeout(done, 8000);
+                tag.src = "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js";
+                tag.onload = tag.onerror = done;
+                document.head.appendChild(tag);
+            });
+        }
+        return peerFallback;
+    }
+
+    function readFileAsImage(file) {
+        return new Promise((resolve, reject) => {
+            if (!file.type.startsWith("image/")) { reject(new Error("type")); return; }
+            const reader = new FileReader();
+            reader.onload = () => loadImage(reader.result).then(resolve, reject);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function loadImage(src) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => (img.width && img.height ? resolve(img) : reject(new Error("empty")));
+            img.onerror = reject;
+            img.src = src;
+        });
+    }
+
+    // =====================================================================
+    // 3) مولّدات رسومات أيام المهرجان
+    //    تُرسم الأشكال في مساحة تصميم 100×100 ثم تُحسب لكل خلية على حدة،
+    //    فتزداد التفاصيل فعلياً مع زيادة دقة الشبكة وتبقى الحواف حادة.
+    // =====================================================================
+    // تحويل اللون السداسي إلى قيمة بكسل 32 بت (ترتيب ABGR)
+    function pixelFromHex(hex) {
+        const n = parseInt(hex.slice(1), 16);
+        return (0xff000000 | ((n & 0xff) << 16) | (n & 0xff00) | (n >>> 16)) >>> 0;
+    }
+
+    // خط بكسلي 5×7 للحروف المستخدمة
+    const GLYPHS = {
+        I: ["11111","00100","00100","00100","00100","00100","11111"],
+        T: ["11111","00100","00100","00100","00100","00100","00100"],
+        C: ["01111","10000","10000","10000","10000","10000","01111"],
+        L: ["10000","10000","10000","10000","10000","10000","11111"],
+        U: ["10001","10001","10001","10001","10001","10001","01110"],
+        B: ["11110","10001","10001","11110","10001","10001","11110"],
+        A: ["01110","10001","10001","11111","10001","10001","10001"],
+        " ": ["00000","00000","00000","00000","00000","00000","00000"]
+    };
+
+    function createPainter(size, background) {
+        const data = new Uint32Array(size * size).fill(pixelFromHex(background));
+        const scale = size / 100;
+        const minLine = 1.2 / scale;   // أقل سماكة تضمن عدم تقطع الخطوط
+
+        // تلوين كل خلية يقع مركزها داخل الشكل
+        function fill(x0, y0, x1, y1, color, inside) {
+            const px = pixelFromHex(color);
+            const left = Math.max(0, Math.floor(x0 * scale)), right = Math.min(size - 1, Math.ceil(x1 * scale));
+            const top = Math.max(0, Math.floor(y0 * scale)), bottom = Math.min(size - 1, Math.ceil(y1 * scale));
+            for (let y = top; y <= bottom; y++) {
+                const v = (y + 0.5) / scale;
+                for (let x = left; x <= right; x++) {
+                    if (inside((x + 0.5) / scale, v)) data[y * size + x] = px;
+                }
+            }
+        }
+
+        const p = {
+            data,
+            rect(x, y, w, h, color) {
+                fill(x, y, x + w, y + h, color, (u, v) => u >= x && u < x + w && v >= y && v < y + h);
+            },
+            roundRect(x, y, w, h, r, color) {
+                fill(x, y, x + w, y + h, color, (u, v) => {
+                    if (u < x || u > x + w || v < y || v > y + h) return false;
+                    const dx = Math.max(x + r - u, 0, u - (x + w - r));
+                    const dy = Math.max(y + r - v, 0, v - (y + h - r));
+                    return dx * dx + dy * dy <= r * r;
+                });
+            },
+            circle(cx, cy, r, color) {
+                fill(cx - r, cy - r, cx + r, cy + r, color, (u, v) => (u - cx) ** 2 + (v - cy) ** 2 <= r * r);
+            },
+            ring(cx, cy, r, width, color) {
+                const w = Math.max(width, minLine);
+                fill(cx - r, cy - r, cx + r, cy + r, color, (u, v) => {
+                    const d = Math.hypot(u - cx, v - cy);
+                    return d <= r && d >= r - w;
+                });
+            },
+            polygon(points, color) {
+                const xs = points.map((pt) => pt[0]), ys = points.map((pt) => pt[1]);
+                fill(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), color, (u, v) => {
+                    let inside = false;
+                    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+                        const [xi, yi] = points[i], [xj, yj] = points[j];
+                        if ((yi > v) !== (yj > v) && u < ((xj - xi) * (v - yi)) / (yj - yi) + xi) inside = !inside;
+                    }
+                    return inside;
+                });
+            },
+            line(points, width, color) {
+                const half = Math.max(width, minLine) / 2;
+                for (let i = 1; i < points.length; i++) {
+                    const [ax, ay] = points[i - 1], [bx, by] = points[i];
+                    const dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy || 1;
+                    fill(Math.min(ax, bx) - half, Math.min(ay, by) - half, Math.max(ax, bx) + half, Math.max(ay, by) + half, color, (u, v) => {
+                        const t = Math.max(0, Math.min(1, ((u - ax) * dx + (v - ay) * dy) / len));
+                        return Math.hypot(u - ax - t * dx, v - ay - t * dy) <= half;
+                    });
+                }
+            },
+            // نص بكسلي محاذى لخلايا الشبكة ليبقى مقروءاً في كل الدقات
+            text(str, centerX, top, maxWidth, color) {
+                const cols = str.length * 6 - 1;
+                const cell = Math.max(1, Math.floor((maxWidth * scale) / cols));
+                const startX = Math.round(centerX * scale - (cols * cell) / 2);
+                const startY = Math.round(top * scale);
+                const px = pixelFromHex(color);
+                [...str].forEach((ch, i) => {
+                    (GLYPHS[ch] || GLYPHS[" "]).forEach((row, gy) => {
+                        [...row].forEach((bit, gx) => {
+                            if (bit !== "1") return;
+                            for (let y = 0; y < cell; y++) {
+                                for (let x = 0; x < cell; x++) {
+                                    const tx = startX + (i * 6 + gx) * cell + x, ty = startY + gy * cell + y;
+                                    if (tx >= 0 && tx < size && ty >= 0 && ty < size) data[ty * size + tx] = px;
+                                }
+                            }
+                        });
+                    });
+                });
+            },
+            // نجوم موزعة بشكل ثابت (نفس الموضع في كل تشغيل)
+            stars(count, seed, colors) {
+                let s = seed;
+                const next = () => (s = (s * 16807) % 2147483647) / 2147483647;
+                for (let i = 0; i < count; i++) {
+                    const x = next() * 100, y = next() * 100, r = 0.35 + next() * 0.7;
+                    p.circle(x, y, Math.max(r, 0.75 / scale), colors[i % colors.length]);
+                }
+            },
+            // مسارات دائرة إلكترونية في الزوايا الأربع
+            circuits(color, nodeColor) {
+                const traces = [
+                    [[2, 12], [10, 12], [16, 6], [28, 6]], [[2, 22], [7, 22], [12, 17]],
+                    [[4, 88], [14, 88], [20, 94], [30, 94]], [[3, 76], [8, 76], [13, 81]]
+                ];
+                traces.forEach((t) => {
+                    [t, t.map(([x, y]) => [100 - x, y])].forEach((path) => {
+                        p.line(path, 1.2, color);
+                        const [ex, ey] = path[path.length - 1];
+                        p.circle(ex, ey, 1.8, nodeColor);
+                    });
+                });
+            }
+        };
+        return p;
+    }
+
+    // اليوم الأول: شعار المبرمجين
+    function drawCodeLogo(size) {
+        const p = createPainter(size, "#091124");
+        p.circuits("#16325c", "#22d3ee");
+        p.circle(50, 50, 46, "#1d4ed8");
+        p.circle(50, 50, 43, "#0f1c3f");
+        p.ring(50, 50, 40, 1.2, "#1e3a8a");
+        p.line([[34, 26], [21, 40], [34, 54]], 6.5, "#22d3ee");
+        p.line([[66, 26], [79, 40], [66, 54]], 6.5, "#38bdf8");
+        p.line([[57, 22], [43, 58]], 6, "#facc15");
+        p.text("IT CLUB", 50, 66, 66, "#f8fafc");
+        [[38, 84, "#f43f5e"], [50, 85, "#facc15"], [62, 84, "#10b981"]].forEach(([x, y, c]) => p.circle(x, y, 2.4, c));
+        return p.data;
+    }
+
+    // اليوم الثاني: درع الأمن السيبراني
+    function drawCyberShield(size) {
+        const p = createPainter(size, "#06141a");
+        p.circuits("#0f3b3a", "#10b981");
+        const shield = [[50, 4], [67, 13], [86, 17], [84, 52], [73, 75], [50, 96], [27, 75], [16, 52], [14, 17], [33, 13]];
+        const shrink = (k) => shield.map(([x, y]) => [50 + (x - 50) * k, 49 + (y - 49) * k]);
+        p.polygon(shield, "#7dd3fc");
+        p.polygon(shrink(0.91), "#0369a1");
+        p.polygon(shrink(0.80), "#0284c7");
+        p.polygon(shrink(0.80).map(([x, y]) => [Math.min(x, 50), y]), "#0ea5e9");
+        p.ring(50, 40, 15, 5.5, "#e2e8f0");
+        p.rect(35, 40, 5.5, 10, "#e2e8f0");
+        p.rect(59.5, 40, 5.5, 10, "#e2e8f0");
+        p.roundRect(30, 45, 40, 31, 5, "#f59e0b");
+        p.roundRect(32.5, 47.5, 35, 26, 4, "#facc15");
+        p.circle(50, 57, 5.5, "#1e293b");
+        p.polygon([[47.5, 59], [52.5, 59], [54.5, 69], [45.5, 69]], "#1e293b");
+        p.line([[40, 83], [47, 88], [61, 79]], 3.5, "#10b981");
+        return p.data;
+    }
+
+    // اليوم الثالث: روبوت الذكاء الاصطناعي
+    function drawAiRobot(size) {
+        const p = createPainter(size, "#0d1026");
+        p.stars(35, 77, ["#312e81", "#4338ca", "#6366f1"]);
+        p.line([[50, 22], [50, 10]], 2.5, "#94a3b8");
+        p.circle(50, 8, 5, "#f43f5e");
+        p.circle(48.5, 6.5, 1.5, "#fecdd3");
+        p.roundRect(12, 33, 10, 20, 3, "#6366f1");
+        p.roundRect(78, 33, 10, 20, 3, "#6366f1");
+        p.roundRect(19, 19, 62, 49, 11, "#3b82f6");
+        p.roundRect(25, 25, 50, 37, 7, "#111c33");
+        [37, 63].forEach((x) => {
+            p.circle(x, 39, 8.5, "#0e7490");
+            p.circle(x, 39, 6.5, "#22d3ee");
+            p.circle(x, 39, 3, "#083344");
+            p.circle(x - 2.5, 36.5, 1.7, "#ffffff");
+        });
+        p.roundRect(35, 51, 30, 7, 2, "#e2e8f0");
+        [41, 47, 53, 59].forEach((x) => p.rect(x - 0.6, 51, 1.2, 7, "#334155"));
+        p.rect(42, 68, 16, 6, "#64748b");
+        p.roundRect(11, 76, 13, 24, 5, "#2563eb");
+        p.roundRect(76, 76, 13, 24, 5, "#2563eb");
+        p.roundRect(24, 73, 52, 34, 9, "#3b82f6");
+        p.roundRect(32, 78, 36, 19, 4, "#1e293b");
+        p.text("AI", 50, 80, 22, "#facc15");
+        [[28, "#10b981"], [72, "#f43f5e"]].forEach(([x, c]) => p.circle(x, 87, 2.2, c));
+        return p.data;
+    }
+
+    // اليوم الرابع: صاروخ الابتكار
+    function drawRocket(size) {
+        const p = createPainter(size, "#070b19");
+        p.stars(70, 2026, ["#f8fafc", "#7dd3fc", "#fde68a", "#64748b"]);
+        p.circle(82, 22, 11, "#7c3aed");
+        p.circle(79, 19, 5, "#a78bfa");
+        p.line([[66, 27], [74, 26], [90, 18], [97, 16]], 1.8, "#f9a8d4");
+        p.circle(14, 66, 6, "#0f766e");
+        p.circle(12.5, 64.5, 2.5, "#2dd4bf");
+        // اللهب
+        p.polygon([[39, 70], [61, 70], [58, 82], [54, 79], [50, 94], [46, 79], [42, 82]], "#ea580c");
+        p.polygon([[43, 70], [57, 70], [54, 78], [50, 86], [46, 78]], "#facc15");
+        p.polygon([[46.5, 70], [53.5, 70], [50, 78]], "#fef9c3");
+        // الأجنحة والهيكل
+        p.polygon([[38, 45], [24, 63], [23, 75], [39, 64]], "#ef4444");
+        p.polygon([[62, 45], [76, 63], [77, 75], [61, 64]], "#ef4444");
+        const body = [[50, 5], [58, 12], [63, 22], [65, 36], [64, 52], [60, 66], [40, 66], [36, 52], [35, 36], [37, 22], [42, 12]];
+        p.polygon(body, "#f1f5f9");
+        p.polygon(body.map(([x, y]) => [Math.max(x, 55), y]), "#cbd5e1");
+        p.polygon([[50, 5], [58, 12], [62, 20], [38, 20], [42, 12]], "#ef4444");
+        p.circle(50, 34, 10, "#64748b");
+        p.circle(50, 34, 7.5, "#0284c7");
+        p.circle(47, 31, 2.5, "#bae6fd");
+        p.text("IT", 50, 49, 20, "#1d4ed8");
+        p.rect(42, 66, 16, 4.5, "#475569");
+        p.line([[50, 65], [50, 71]], 3, "#b91c1c");
+        // سحب الإطلاق
+        [[8, 101, 14], [26, 99, 11], [40, 103, 12], [60, 103, 12], [74, 99, 11], [92, 101, 14]].forEach(([x, y, r]) => p.circle(x, y, r, "#334155"));
+        [[17, 103, 10], [50, 108, 11], [83, 103, 10]].forEach(([x, y, r]) => p.circle(x, y, r, "#475569"));
+        return p.data;
+    }
+
+    const FESTIVAL_DAYS = [
+        { tab: "6 ديسمبر (اليوم 1)", badge: "لوحة اليوم الأول • 6 ديسمبر", title: "شعار المبرمجين ⁦</>⁩", draw: drawCodeLogo },
+        { tab: "7 ديسمبر (اليوم 2)", badge: "لوحة اليوم الثاني • 7 ديسمبر", title: "درع الأمن السيبراني", draw: drawCyberShield },
+        { tab: "8 ديسمبر (اليوم 3)", badge: "لوحة اليوم الثالث • 8 ديسمبر", title: "روبوت الذكاء الاصطناعي", draw: drawAiRobot },
+        { tab: "9 ديسمبر (اليوم 4)", badge: "لوحة اليوم الرابع • 9 ديسمبر", title: "صاروخ الابتكار التقني", draw: drawRocket }
+    ];
+
+    // =====================================================================
+    // 4) شاشة البوث
+    // =====================================================================
+    function initBoothView() {
+        $("boothMainView").hidden = false;
+
+        const canvas = $("pixelCanvas");
+        const ctx = canvas.getContext("2d");
+        const fxCanvas = $("fxCanvas");
+        const fx = fxCanvas.getContext("2d");
+        const buffer = document.createElement("canvas");   // مخزن بحجم الشبكة (خلية = بكسل)
+        const bufferCtx = buffer.getContext("2d");
+        const slider = $("gridResolutionSlider");
+
+        // ---------- الإعدادات المحفوظة ----------
+        const SETTINGS_KEY = `${APP_KEY}:settings`;
+        const saved = store.get(SETTINGS_KEY) || {};
+        const validRoom = (id) => /^[a-z0-9][a-z0-9_-]{2,38}[a-z0-9]$/i.test(id);
+        const validSize = (n) => Number.isInteger(n) && n >= GRID.min && n <= GRID.max && (n - GRID.min) % GRID.step === 0;
+        const settings = {
+            day: FESTIVAL_DAYS[saved.day] ? saved.day : 0,
+            size: validSize(saved.size) ? saved.size : GRID.def,
+            perClick: PER_CLICK_OPTIONS.includes(saved.perClick) ? saved.perClick : 64,
+            publicUrl: typeof saved.publicUrl === "string" ? saved.publicUrl : "",
+            roomId: validRoom(saved.roomId || "") ? saved.roomId : "itclub-" + randomId(8)
+        };
+        function saveSettings() {
+            if (!store.set(SETTINGS_KEY, settings)) showToast("تعذر حفظ الإعدادات في المتصفح");
+        }
+
+        // ---------- حالة اللوحة الحالية ----------
+        let board = null;             // { day, size, art, revealed, hidden, count, clicks, frame, image, title }
+        let isPeeking = false;
+        let recentFlashes = [];       // دفعات البكسلات التي تومض حالياً
+        let confettiParticles = [];
+        let fxFrameId = 0;
+        let lastFxTime = 0;
+        let autoSimTimer = null;
+        const customImages = new Map();   // الصور المخصصة المحملة في الذاكرة لكل يوم
+
+        // ---------- التنبيهات ونافذة التأكيد ----------
+        let toastTimer = null;
+        function showToast(text) {
+            const box = $("toastBox");
+            $("toastMessage").textContent = text;
+            box.classList.remove("opacity-0", "-translate-y-4");
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => box.classList.add("opacity-0", "-translate-y-4"), 2800);
+        }
+
+        let confirmAction = null;
+        let confirmDismiss = null;
+        function askConfirm({ title, text, okText, onOk, onCancel }) {
+            $("confirmTitle").textContent = title;
+            $("confirmMessage").textContent = text;
+            $("confirmOkBtn").textContent = okText;
+            confirmAction = onOk;
+            confirmDismiss = onCancel || null;
+            $("confirmModal").hidden = false;
+            $("confirmCancelBtn").focus();
+        }
+        function closeConfirm(accepted) {
+            if ($("confirmModal").hidden) return;
+            $("confirmModal").hidden = true;
+            const action = accepted ? confirmAction : confirmDismiss;
+            confirmAction = confirmDismiss = null;
+            if (action) action();
+        }
+        $("confirmOkBtn").addEventListener("click", () => closeConfirm(true));
+        $("confirmCancelBtn").addEventListener("click", () => closeConfirm(false));
+        $("confirmModal").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeConfirm(false); });
+
+        // ---------- حفظ التقدم ----------
+        const progressPrefix = (day) => `${APP_KEY}:progress:day${day}:`;
+        const progressKey = (day, size) => `${progressPrefix(day)}g${size}`;
+        const customKey = (day) => `${APP_KEY}:custom:day${day}`;
+        let saveTimer = null;
+        let firstPendingAt = 0;
+        let storageWarned = false;
+
+        // ضغط خريطة الكشف: بت واحد لكل بكسل بصيغة Base64
+        function encodeMask(revealed) {
+            const bytes = new Uint8Array(Math.ceil(revealed.length / 8));
+            for (let i = 0; i < revealed.length; i++) if (revealed[i]) bytes[i >> 3] |= 1 << (i & 7);
+            let binary = "";
+            for (let i = 0; i < bytes.length; i += 0x2000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x2000));
+            return btoa(binary);
+        }
+
+        function decodeMask(text, total) {
+            try {
+                const binary = atob(text);
+                if (binary.length !== Math.ceil(total / 8)) return null;
+                const revealed = new Uint8Array(total);
+                for (let i = 0; i < total; i++) revealed[i] = (binary.charCodeAt(i >> 3) >> (i & 7)) & 1;
+                return revealed;
+            } catch { return null; }
+        }
+
+        function flushSave() {
+            if (!saveTimer) return;
+            clearTimeout(saveTimer);
+            saveTimer = null;
+            firstPendingAt = 0;
+            const ok = store.set(progressKey(board.day, board.size), { clicks: board.clicks, mask: encodeMask(board.revealed) });
+            if (!ok && !storageWarned) {
+                storageWarned = true;
+                showToast("تعذر حفظ التقدم، قد يضيع عند تحديث الصفحة");
+            }
+        }
+
+        function scheduleSave() {
+            const now = Date.now();
+            if (!firstPendingAt) firstPendingAt = now;
+            clearTimeout(saveTimer);
+            const wait = Math.max(0, Math.min(SAVE_DEBOUNCE_MS, firstPendingAt + SAVE_MAX_WAIT_MS - now));
+            saveTimer = setTimeout(flushSave, wait);
+        }
+
+        function cancelSave() {
+            clearTimeout(saveTimer);
+            saveTimer = null;
+            firstPendingAt = 0;
+        }
+
+        // حذف تقدم يوم كامل بجميع الدقات
+        function clearDayProgress(day) {
+            if (board && board.day === day) cancelSave();
+            store.keys(progressPrefix(day)).forEach(store.remove);
+        }
+
+        function dayHasProgress(day) {
+            if (board && board.day === day && board.count > 0) return true;
+            return store.keys(progressPrefix(day)).some((k) => /[^A]/.test((store.get(k)?.mask || "").replace(/=/g, "")));
+        }
+
+        // ---------- بناء ألوان اللوحة ----------
+        function buildPixelsFromImage(img, size) {
+            const off = document.createElement("canvas");
+            off.width = off.height = size;
+            const offCtx = off.getContext("2d", { willReadFrequently: true });
+            offCtx.fillStyle = "#ffffff";                   // خلفية بيضاء للمناطق الشفافة
+            offCtx.fillRect(0, 0, size, size);
+            offCtx.imageSmoothingEnabled = false;           // حواف حادة دون تمويه
+            const side = Math.min(img.width, img.height);   // قص مربع من المنتصف
+            offCtx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+            return new Uint32Array(offCtx.getImageData(0, 0, size, size).data.buffer);
+        }
+
+        // لون الخلية المخفية (رقعة شطرنج داكنة)
+        const HIDDEN_A = pixelFromHex("#091020");
+        const HIDDEN_B = pixelFromHex("#0e1830");
+
+        function cellColor(i) {
+            if (board.revealed[i] || isPeeking) return board.art[i];
+            return ((i % board.size) + Math.floor(i / board.size)) % 2 === 0 ? HIDDEN_A : HIDDEN_B;
+        }
+
+        function rebuildFrame() {
+            for (let i = 0; i < board.frame.length; i++) board.frame[i] = cellColor(i);
+        }
+
+        // رسم الطبقة الأساسية: يتم فقط عند تغير الحالة
+        function paintBoard() {
+            if (!board || !canvas.width) return;
+            bufferCtx.putImageData(board.image, 0, 0);
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(buffer, 0, 0, canvas.width, canvas.height);
+        }
+
+        function loadBoard(day, size) {
+            flushSave();
+            stopAutoSim();
+            const total = size * size;
+            const info = FESTIVAL_DAYS[day];
+            const custom = customImages.get(day);
+            const record = store.get(progressKey(day, size));
+            const revealed = (record && decodeMask(record.mask || "", total)) || new Uint8Array(total);
+
+            // قائمة البكسلات المخفية بترتيب عشوائي
+            const hidden = [];
+            for (let i = 0; i < total; i++) if (!revealed[i]) hidden.push(i);
+            for (let i = hidden.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [hidden[i], hidden[j]] = [hidden[j], hidden[i]];
+            }
+
+            buffer.width = buffer.height = size;
+            const image = bufferCtx.createImageData(size, size);
+            board = {
+                day, size, revealed, hidden,
+                count: total - hidden.length,
+                clicks: Number(record?.clicks) || 0,
+                art: custom ? buildPixelsFromImage(custom.img, size) : info.draw(size),
+                image,
+                frame: new Uint32Array(image.data.buffer),
+                title: custom ? `لوحة مخصصة (⁨${custom.name}⁩)` : info.title
+            };
+            settings.day = day;
+            settings.size = size;
+            saveSettings();
+
+            isPeeking = false;
+            updatePeekButton();
+            clearEffects();
+
+            slider.value = size;
+            updateResolutionLabel(size);
+            $("dayBadge").textContent = info.badge;
+            $("boardTitle").textContent = board.title;
+            $("removeImageBtn").hidden = !custom;
+            document.querySelectorAll(".day-tab").forEach((btn, idx) => {
+                const active = idx === day;
+                btn.setAttribute("aria-pressed", active);
+                btn.className = "day-tab px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer whitespace-nowrap " +
+                    (active ? "bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow" : "text-slate-400 hover:text-white");
+            });
+
+            rebuildFrame();
+            paintBoard();
+            updateStats();
+        }
+
+        // نسبة الاكتمال بمنزلة عشرية، ولا تظهر 100% إلا عند الاكتمال الفعلي
+        function currentPercent() {
+            return Math.floor((board.count / board.revealed.length) * 1000) / 10;
+        }
+
+        function updateStats() {
+            const total = board.revealed.length;
+            const percent = currentPercent();
+            const complete = board.count === total;
+            $("percentText").textContent = `${percent}%`;
+            $("pixelsCountText").textContent = `${board.count} / ${total}`;
+            $("clicksCountText").textContent = board.clicks;
+            $("progressBar").style.width = `${percent}%`;
+            $("progressTrack").setAttribute("aria-valuenow", percent);
+            $("startOverlay").classList.toggle("opacity-0", board.count > 0 || isPeeking);
+            $("completeBanner").hidden = !complete || isPeeking;
+            canvas.classList.toggle("canvas-completed", complete);
+            $("tapsEstimate").textContent = `≈ ${Math.ceil(total / settings.perClick)} نقرة لإكمال اللوحة`;
+        }
+
+        let completeToastAt = 0;
+        function revealPixels() {
+            if (!board) return 0;
+            const amount = Math.min(settings.perClick, board.hidden.length);
+            if (amount === 0) {
+                if (Date.now() - completeToastAt > 3000) {
+                    completeToastAt = Date.now();
+                    showToast("اللوحة مكتملة بالكامل 100%! 🎉");
+                }
+                return 0;
+            }
+            const cells = board.hidden.splice(board.hidden.length - amount, amount);
+            for (const i of cells) {
+                board.revealed[i] = 1;
+                board.frame[i] = board.art[i];
+            }
+            board.count += amount;
+            board.clicks++;
+            paintBoard();
+            recentFlashes.push({ cells, start: performance.now() });
+            startEffects();
+            updateStats();
+            scheduleSave();
+            if (board.hidden.length === 0) celebrate();
+            return amount;
+        }
+
+        // ---------- المؤثرات: تعمل فقط عند وجود حركة ----------
+        function startEffects() {
+            if (fxFrameId) return;
+            lastFxTime = performance.now();
+            fxFrameId = requestAnimationFrame(drawEffects);
+        }
+
+        function clearEffects() {
+            cancelAnimationFrame(fxFrameId);
+            fxFrameId = 0;
+            recentFlashes = [];
+            confettiParticles = [];
+            fx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+        }
+
+        function drawEffects(now) {
+            const step = Math.min(3, Math.max(0, now - lastFxTime) / 16.7);
+            lastFxTime = now;
+            fx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+
+            const cell = fxCanvas.width / board.size;
+            recentFlashes = recentFlashes.filter((batch) => now - batch.start < FLASH_MS);
+            for (const batch of recentFlashes) {
+                const alpha = (1 - Math.max(0, now - batch.start) / FLASH_MS) * 0.85;
+                fx.fillStyle = `rgba(255,255,255,${alpha})`;
+                fx.beginPath();
+                for (const i of batch.cells) {
+                    const x = i % board.size, y = (i - x) / board.size;
+                    const left = Math.floor(x * cell), top = Math.floor(y * cell);
+                    fx.rect(left, top, Math.floor((x + 1) * cell) - left, Math.floor((y + 1) * cell) - top);
+                }
+                fx.fill();
+            }
+
+            for (const c of confettiParticles) {
+                c.x += c.vx * step;
+                c.y += c.vy * step;
+                c.vy += 0.0003 * step;
+                c.life -= 0.008 * step;
+                if (c.life <= 0) continue;
+                fx.globalAlpha = c.life;
+                fx.fillStyle = c.color;
+                fx.fillRect(c.x * fxCanvas.width, c.y * fxCanvas.height, c.size * fxCanvas.width, c.size * fxCanvas.width);
+            }
+            fx.globalAlpha = 1;
+            confettiParticles = confettiParticles.filter((c) => c.life > 0);
+
+            fxFrameId = recentFlashes.length || confettiParticles.length ? requestAnimationFrame(drawEffects) : 0;
+        }
+
+        function celebrate() {
+            showToast("🎉 اكتملت اللوحة بنسبة 100%!");
+            const colors = ["#22d3ee", "#3b82f6", "#facc15", "#10b981", "#f43f5e", "#ffffff"];
+            for (let i = 0; i < 180; i++) {
+                confettiParticles.push({
+                    x: 0.5, y: 0.55,
+                    vx: (Math.random() - 0.5) * 0.022,
+                    vy: -Math.random() * 0.02 - 0.002,
+                    size: Math.random() * 0.012 + 0.008,
+                    color: colors[i % colors.length],
+                    life: 1
+                });
+            }
+            startEffects();
+        }
+
+        function resizeCanvas() {
+            const rect = $("canvasWrap").getBoundingClientRect();
+            if (!rect.width) return;
+            const px = Math.round(rect.width * (window.devicePixelRatio || 1));
+            if (canvas.width === px && fxCanvas.height === px) return;
+            canvas.width = canvas.height = fxCanvas.width = fxCanvas.height = px;
+            paintBoard();
+        }
+
+        // ---------- أدوات المنظمين ----------
+        FESTIVAL_DAYS.forEach((day, idx) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "day-tab";
+            btn.textContent = day.tab;
+            btn.addEventListener("click", () => { if (board && board.day !== idx) loadBoard(idx, board.size); });
+            $("daySelector").appendChild(btn);
+        });
+
+        function updateResolutionLabel(size) {
+            $("gridResolutionLabel").textContent = `${size}×${size}`;
+        }
+        slider.min = GRID.min;
+        slider.max = GRID.max;
+        slider.step = GRID.step;
+        slider.addEventListener("input", () => updateResolutionLabel(Number(slider.value)));
+        slider.addEventListener("change", () => {
+            const size = Number(slider.value);
+            if (size === board.size) return;
+            loadBoard(board.day, size);
+            showToast(`تم ضبط الشبكة إلى ⁦${size}×${size}⁩ (تقدم كل دقة يُحفظ على حدة)`);
+        });
+
+        $("pixelsPerClick").value = settings.perClick;
+        $("pixelsPerClick").addEventListener("change", (e) => {
+            settings.perClick = Number(e.target.value);
+            saveSettings();
+            updateStats();
+        });
+
+        // رفع صورة مخصصة لليوم الحالي
+        $("uploadImageBtn").addEventListener("click", () => $("customImageInput").click());
+        $("customImageInput").addEventListener("change", async (e) => {
+            const file = e.target.files[0];
+            e.target.value = "";
+            if (!file) return;
+            const day = board.day;
+            let img;
+            try { img = await readFileAsImage(file); }
+            catch { showToast("تعذر قراءة الصورة، جرّب ملف PNG أو JPG"); return; }
+
+            const apply = () => {
+                const name = file.name.length > 24 ? file.name.slice(0, 24) + "…" : file.name;
+                clearDayProgress(day);
+                customImages.set(day, { img, name });
+                const persisted = persistCustomImage(day, img, name);
+                loadBoard(day, board.size);
+                showToast(persisted
+                    ? `تم تجهيز اللوحة بدقة ⁦${board.size}×${board.size}⁩`
+                    : "الصورة جاهزة، لكن تعذر حفظها وستضيع عند تحديث الصفحة");
+            };
+
+            if (dayHasProgress(day)) {
+                askConfirm({
+                    title: "استبدال لوحة اليوم؟",
+                    text: "ستُستبدل اللوحة بالصورة الجديدة ويُصفّر تقدم هذا اليوم وعدّاد النقرات.",
+                    okText: "نعم، استبدال",
+                    onOk: apply
+                });
+            } else apply();
+        });
+
+        // حفظ نسخة مصغرة من الصورة لاستعادتها بعد تحديث الصفحة
+        function persistCustomImage(day, img, name) {
+            const side = Math.min(img.width, img.height);
+            const target = Math.min(side, GRID.max * 2);
+            const off = document.createElement("canvas");
+            off.width = off.height = target;
+            const offCtx = off.getContext("2d");
+            offCtx.fillStyle = "#ffffff";
+            offCtx.fillRect(0, 0, target, target);
+            offCtx.imageSmoothingEnabled = false;
+            offCtx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, target, target);
+            const ok = store.set(customKey(day), { name, data: off.toDataURL("image/png") }) ||
+                       store.set(customKey(day), { name, data: off.toDataURL("image/jpeg", 0.92) });
+            if (!ok) store.remove(customKey(day));
+            return ok;
+        }
+
+        async function restoreCustomImages() {
+            await Promise.all(FESTIVAL_DAYS.map(async (_, day) => {
+                const record = store.get(customKey(day));
+                if (!record?.data) return;
+                try { customImages.set(day, { img: await loadImage(record.data), name: record.name || "صورة" }); }
+                catch { store.remove(customKey(day)); }
+            }));
+        }
+
+        $("removeImageBtn").addEventListener("click", () => {
+            const day = board.day;
+            askConfirm({
+                title: "العودة للوحة الأصلية؟",
+                text: "ستُحذف الصورة المخصصة لهذا اليوم ويُصفّر تقدمه.",
+                okText: "نعم، حذف الصورة",
+                onOk: () => {
+                    clearDayProgress(day);
+                    customImages.delete(day);
+                    store.remove(customKey(day));
+                    loadBoard(day, board.size);
+                }
+            });
+        });
+
+        function updatePeekButton() {
+            const btn = $("peekBtn");
+            btn.textContent = isPeeking ? "🙈 إخفاء المعاينة" : "👁️ معاينة اللوحة";
+            btn.setAttribute("aria-pressed", isPeeking);
+            btn.classList.toggle("bg-cyan-700", isPeeking);
+            btn.classList.toggle("bg-slate-800", !isPeeking);
+        }
+        $("peekBtn").addEventListener("click", () => {
+            isPeeking = !isPeeking;
+            updatePeekButton();
+            rebuildFrame();
+            paintBoard();
+            updateStats();
+        });
+
+        $("resetBtn").addEventListener("click", () => {
+            stopAutoSim();
+            const day = board.day;
+            askConfirm({
+                title: "إعادة ضبط لوحة اليوم؟",
+                text: "سيتم إخفاء جميع البكسلات وتصفير عدّاد النقرات لهذا اليوم (بجميع الدقات).",
+                okText: "نعم، تصفير",
+                onOk: () => {
+                    clearDayProgress(day);
+                    loadBoard(day, board.size);
+                    showToast("تم تصفير لوحة اليوم بنجاح");
+                }
+            });
+        });
+
+        // ---------- التجربة والمحاكاة ----------
+        function stopAutoSim() {
+            if (!autoSimTimer) return;
+            clearInterval(autoSimTimer);
+            autoSimTimer = null;
+            $("autoSimText").textContent = "محاكاة توافد 30 زائراً";
+        }
+        $("autoSimulateBtn").addEventListener("click", () => {
+            if (autoSimTimer) { stopAutoSim(); return; }
+            let remaining = 30;
+            $("autoSimText").textContent = "إيقاف المحاكاة";
+            autoSimTimer = setInterval(() => {
+                if (revealPixels() === 0 || --remaining <= 0) stopAutoSim();
+            }, 150);
+        });
+        $("simTapBtn").addEventListener("click", revealPixels);
+        canvas.addEventListener("click", revealPixels);
+
+        // بعد النقر بالفأرة نزيل التركيز كي يبقى مفتاح المسافة يعمل
+        document.addEventListener("click", (e) => {
+            const btn = e.target.closest("button");
+            if (btn && e.detail > 0 && $("confirmModal").hidden) btn.blur();
+        });
+
+        window.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") {
+                closeConfirm(false);
+                $("qrModal").hidden = true;
+                return;
+            }
+            if (e.code !== "Space") return;
+            if (!$("confirmModal").hidden || !$("qrModal").hidden) return;
+            if (e.target.closest?.("button, input, select, textarea, summary, a")) return;
+            e.preventDefault();
+            if (!e.repeat) revealPixels();
+        });
+
+        $("toggleSidebarBtn").addEventListener("click", () => {
+            const hide = !$("shareSidebar").hidden;
+            $("shareSidebar").hidden = hide;
+            $("boardSection").classList.toggle("lg:col-span-8", !hide);
+            $("boardSection").classList.toggle("lg:col-span-12", hide);
+            $("toggleSidebarBtn").setAttribute("aria-pressed", !hide);
+        });
+
+        $("fullscreenBtn").addEventListener("click", () => {
+            const failed = () => showToast("اضغط F11 لتفعيل ملء الشاشة");
+            if (document.fullscreenElement) document.exitFullscreen();
+            else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(failed);
+            else failed();
+        });
+        document.addEventListener("fullscreenchange", () => {
+            $("fullscreenText").textContent = document.fullscreenElement ? "إنهاء ملء الشاشة" : "ملء الشاشة";
+        });
+
+        // ---------- رابط المشاركة ----------
+        let shareUrl = "";
+
+        function buildShareUrl() {
+            // الرابط المنشور قد يكون مجلداً أو ملفاً؛ وإلا فالملف المجاور لهذه الصفحة
+            let url = new URL(VISITOR_PAGE, location.href);
+            if (settings.publicUrl) {
+                url = new URL(settings.publicUrl);
+                if (url.pathname.endsWith("/index.html")) url = new URL(VISITOR_PAGE, url);
+                else if (!url.pathname.endsWith(".html")) {
+                    url.pathname = url.pathname.replace(/\/?$/, "/") + VISITOR_PAGE;
+                }
+            }
+            url.search = "";
+            url.hash = "";
+            url.searchParams.set("host", settings.roomId);
+            return url.href;
+        }
+
+        function updateShareLink() {
+            shareUrl = buildShareUrl();
+            $("shareLinkInput").value = shareUrl;
+            const url = new URL(shareUrl);
+            const isLocal = url.protocol === "file:" || ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+            $("localLinkWarning").hidden = !isLocal;
+            if (isLocal) $("linkSettings").open = true;
+            updateQrWarning();
+        }
+
+        $("publicUrlInput").value = settings.publicUrl;
+        $("publicUrlInput").addEventListener("change", (e) => {
+            let value = e.target.value.trim();
+            if (value) {
+                if (!/^[a-z]+:\/\//i.test(value)) value = "https://" + value;
+                try {
+                    const url = new URL(value);
+                    if (!["http:", "https:"].includes(url.protocol) || !url.hostname.includes(".") && url.hostname !== "localhost") throw new Error("url");
+                    url.search = "";
+                    url.hash = "";
+                    value = url.href;
+                } catch {
+                    showToast("الرابط غير صالح، أدخل عنواناً يبدأ بـ https");
+                    e.target.value = settings.publicUrl;
+                    return;
+                }
+            }
+            settings.publicUrl = e.target.value = value;
+            saveSettings();
+            updateShareLink();
+            showToast("تم تحديث رابط الزوار");
+        });
+
+        function applyRoomId(id) {
+            settings.roomId = id;
+            $("roomIdInput").value = id;
+            saveSettings();
+            updateShareLink();
+            clients.clear();
+            updateVisitorBadge();
+            startHost();
+        }
+        $("roomIdInput").value = settings.roomId;
+        $("roomIdInput").addEventListener("change", (e) => {
+            const id = e.target.value.trim();
+            if (id === settings.roomId) return;
+            if (!validRoom(id)) {
+                showToast("الرمز: من 4 إلى 40 حرفاً إنجليزياً أو رقماً، ويُسمح بالشرطة");
+                e.target.value = settings.roomId;
+                return;
+            }
+            askConfirm({
+                title: "تغيير رمز البوث؟",
+                text: "سيتغير رابط الزوار ولن يعمل الباركود القديم، وستحتاج إلى إنشاء باركود جديد.",
+                okText: "نعم، تغيير",
+                onOk: () => applyRoomId(id),
+                onCancel: () => { $("roomIdInput").value = settings.roomId; }
+            });
+        });
+        $("newRoomBtn").addEventListener("click", () => askConfirm({
+            title: "إنشاء رمز جديد؟",
+            text: "سيتغير رابط الزوار ولن يعمل الباركود القديم، وستحتاج إلى إنشاء باركود جديد.",
+            okText: "نعم، رمز جديد",
+            onOk: () => applyRoomId("itclub-" + randomId(8))
+        }));
+
+        $("copyShareLinkBtn").addEventListener("click", async () => {
+            try {
+                await navigator.clipboard.writeText(shareUrl);
+                showToast("تم نسخ رابط المشاركة!");
+            } catch {
+                $("shareLinkInput").select();
+                showToast(document.execCommand("copy") ? "تم نسخ رابط المشاركة!" : "انسخ الرابط يدوياً من الحقل");
+            }
+        });
+
+        $("openMobilePreviewBtn").addEventListener("click", () => {
+            const win = window.open(shareUrl, "_blank", "width=400,height=760");
+            if (!win) showToast("المتصفح منع النافذة المنبثقة، اسمح بها ثم أعد المحاولة");
+        });
+
+        // ---------- الباركود المخصص ----------
+        const QR_KEY = `${APP_KEY}:qr`;
+        let qrRecord = store.get(QR_KEY);   // { data, link }
+
+        function updateQrWarning() {
+            $("qrStaleWarning").hidden = !qrRecord || qrRecord.link === shareUrl;
+        }
+
+        function renderQr() {
+            const has = Boolean(qrRecord?.data);
+            $("qrEmptyBox").hidden = has;
+            $("qrDisplayBox").hidden = !has;
+            $("qrActions").hidden = !has;
+            if (has) $("qrImage").src = $("qrModalImg").src = qrRecord.data;
+            else { $("qrImage").removeAttribute("src"); $("qrModalImg").removeAttribute("src"); }
+            updateQrWarning();
+        }
+
+        const pickQr = () => $("qrFileInput").click();
+        $("qrEmptyBox").addEventListener("click", pickQr);
+        $("qrReplaceBtn").addEventListener("click", pickQr);
+        $("qrFileInput").addEventListener("change", async (e) => {
+            const file = e.target.files[0];
+            e.target.value = "";
+            if (!file) return;
+            let img;
+            try { img = await readFileAsImage(file); }
+            catch { showToast("تعذر قراءة صورة الباركود، جرّب ملف PNG أو JPG"); return; }
+
+            const ratio = Math.min(1, 900 / Math.max(img.width, img.height));
+            const off = document.createElement("canvas");
+            off.width = Math.max(1, Math.round(img.width * ratio));
+            off.height = Math.max(1, Math.round(img.height * ratio));
+            const offCtx = off.getContext("2d");
+            offCtx.fillStyle = "#ffffff";           // ضروري لقراءة الصور الشفافة
+            offCtx.fillRect(0, 0, off.width, off.height);
+            offCtx.imageSmoothingEnabled = false;
+            offCtx.drawImage(img, 0, 0, off.width, off.height);
+
+            qrRecord = { data: off.toDataURL("image/png"), link: shareUrl };
+            const persisted = store.set(QR_KEY, qrRecord);
+            if (!persisted) store.remove(QR_KEY);
+            renderQr();
+            showToast(persisted ? "تم حفظ الباركود، امسحه بهاتفك للتأكد" : "يُعرض الباركود الآن لكن تعذر حفظه");
+        });
+        $("qrRemoveBtn").addEventListener("click", () => askConfirm({
+            title: "حذف الباركود؟",
+            text: "سيُحذف الباركود المحفوظ من هذا الجهاز.",
+            okText: "نعم، حذف",
+            onOk: () => { qrRecord = null; store.remove(QR_KEY); renderQr(); }
+        }));
+        $("qrDisplayBox").addEventListener("click", () => { $("qrModal").hidden = false; });
+        $("qrModal").addEventListener("click", () => { $("qrModal").hidden = true; });
+
+        // ---------- الاتصال: استقبال الزوار ----------
+        const channel = openChannel();
+        const clients = new Map();        // معرّف الزائر ← آخر ظهور ورصيد النقرات
+        const seenTaps = new Set();       // منع احتساب النقرة مرتين
+        let hostPeer = null;
+        let hostRetryTimer = null;
+
+        function setHostStatus(text, dotClass) {
+            $("hostStatusDot").className = `w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}`;
+            $("hostStatusText").textContent = text;
+        }
+
+        function updateVisitorBadge() {
+            $("connectedPeersBadge").textContent = `${clients.size} متصل`;
+        }
+
+        function boardState() {
+            return { title: board.title, percent: currentPercent(), complete: board.hidden.length === 0 };
+        }
+
+        // معالجة رسالة زائر من أي من القناتين
+        function handleVisitorMessage(msg, reply, link = null) {
+            if (!msg || typeof msg !== "object") return;
+            const { type, clientId, tapId } = msg;
+            if (typeof clientId !== "string" || clientId.length > 64) return;
+
+            if (type === "BYE") {
+                clients.delete(clientId);
+                updateVisitorBadge();
+                return;
+            }
+            if (!["HELLO", "PING", "TAP"].includes(type)) return;
+
+            const now = Date.now();
+            const client = clients.get(clientId) || { tokens: 5, tokenTime: now, link: null };
+            client.lastSeen = now;
+            if (link) client.link = link;
+            clients.set(clientId, client);
+            updateVisitorBadge();
+
+            if (type !== "TAP") {
+                reply({ type: "PONG", to: clientId, state: boardState() });
+                return;
+            }
+            if (typeof tapId !== "string" || tapId.length > 96 || seenTaps.has(tapId)) return;
+            seenTaps.add(tapId);
+            if (seenTaps.size > 2000) seenTaps.delete(seenTaps.values().next().value);
+
+            // حد معدل النقر لكل زائر: دفعة من 5 ثم 5 نقرات في الثانية
+            client.tokens = Math.min(5, client.tokens + ((now - client.tokenTime) / 1000) * 5);
+            client.tokenTime = now;
+            let revealedNow = 0;
+            if (client.tokens >= 1) {
+                client.tokens -= 1;
+                revealedNow = revealPixels();
+            }
+            reply({ type: "ACK", to: clientId, tapId, revealed: revealedNow, state: boardState() });
+        }
+
+        function pruneClients() {
+            const now = Date.now();
+            for (const [id, client] of clients) {
+                if (now - client.lastSeen > STALE_MS) {
+                    client.link?.close();
+                    clients.delete(id);
+                }
+            }
+            updateVisitorBadge();
+        }
+
+        function startHost() {
+            clearTimeout(hostRetryTimer);
+            const old = hostPeer;
+            hostPeer = null;
+            if (old) old.destroy();
+
+            if (typeof Peer === "undefined") {
+                setHostStatus("جاري تحميل مكتبة الاتصال...", "bg-amber-400 animate-pulse");
+                loadPeerFallback().then((loaded) => {
+                    if (hostPeer) return;
+                    if (loaded) startHost();
+                    else {
+                        setHostStatus("الوضع المحلي فقط (تعذر تحميل PeerJS)", "bg-rose-500");
+                        clearTimeout(hostRetryTimer);
+                        hostRetryTimer = setTimeout(startHost, 15000);
+                    }
+                });
+                return;
+            }
+            setHostStatus("جاري تجهيز رابط البث...", "bg-amber-400 animate-pulse");
+
+            const current = new Peer(settings.roomId, PEER_OPTIONS);
+            hostPeer = current;
+
+            current.on("open", () => {
+                if (hostPeer === current) setHostStatus("رابط البث المباشر جاهز!", "bg-emerald-400");
+            });
+            current.on("connection", (link) => {
+                const linkedId = String(link.metadata?.clientId || link.peer);
+                link.on("data", (data) => handleVisitorMessage(data, (res) => { if (link.open) link.send(res); }, link));
+                link.on("close", () => {
+                    if (clients.get(linkedId)?.link === link) {
+                        clients.delete(linkedId);
+                        updateVisitorBadge();
+                    }
+                });
+                link.on("error", () => link.close());
+            });
+            current.on("disconnected", () => {
+                if (hostPeer !== current) return;
+                setHostStatus("انقطع خادم الاتصال، تتم إعادة المحاولة...", "bg-amber-400");
+                recoverHost(current);
+            });
+            current.on("error", (err) => {
+                if (hostPeer !== current || err.type === "webrtc" || err.type === "peer-unavailable") return;
+                if (err.type === "browser-incompatible") {
+                    setHostStatus("المتصفح لا يدعم الاتصال المباشر (وضع محلي)", "bg-rose-500");
+                    return;
+                }
+                setHostStatus(err.type === "unavailable-id"
+                    ? "رمز البوث مستخدم (نافذة أخرى؟) تتم إعادة المحاولة..."
+                    : "تعذر البث المباشر، الوضع المحلي يعمل ونعيد المحاولة...", "bg-amber-400");
+                recoverHost(current);
+            });
+        }
+
+        // استعادة الاتصال مع الإبقاء على الرمز نفسه ليظل الباركود صالحاً
+        function recoverHost(current) {
+            clearTimeout(hostRetryTimer);
+            hostRetryTimer = setTimeout(() => {
+                if (hostPeer !== current) return;
+                if (current.destroyed) startHost();
+                else if (current.disconnected) {
+                    current.reconnect();
+                    recoverHost(current);
+                } else if (current.open) setHostStatus("رابط البث المباشر جاهز!", "bg-emerald-400");
+            }, 4000);
+        }
+
+        if (channel) {
+            channel.onmessage = (event) => {
+                const msg = event.data;
+                if (!board || !msg || (msg.room && msg.room !== settings.roomId)) return;
+                handleVisitorMessage(msg, (res) => channel.postMessage(res));
+            };
+        }
+
+        // ---------- بدء التشغيل ----------
+        window.addEventListener("pagehide", flushSave);
+        document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushSave(); });
+        window.addEventListener("online", () => { if (!hostPeer || !hostPeer.open) startHost(); });
+        window.addEventListener("beforeunload", () => { flushSave(); hostPeer?.destroy(); });
+
+        restoreCustomImages().then(() => {
+            loadBoard(settings.day, settings.size);
+            new ResizeObserver(resizeCanvas).observe($("canvasWrap"));
+            window.addEventListener("resize", resizeCanvas);
+            resizeCanvas();
+            updateShareLink();
+            renderQr();
+            startHost();
+            setInterval(pruneClients, 3000);
+        });
+    }
+
+    // =====================================================================
+    // 5) نقطة البداية
+    // =====================================================================
+    if (!window.redirectingToVisitor) {
+        $("staticNotice").remove();
+        initBoothView();
+    }
+})();
+</script>
+</body>
+</html>

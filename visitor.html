@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#070d19">
+    <title>أضف بكسل | جدار فن البكسل - IT Club</title>
+    <!-- الخط يُحمّل دون تعطيل ظهور الصفحة -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <!-- التنسيق كله داخل الملف حتى تظهر الصفحة صحيحة ولو تعطلت المواقع الخارجية -->
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        [hidden] { display: none !important; }
+
+        body {
+            font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+            background: #070d19 radial-gradient(circle at 20% 15%, rgba(6,182,212,.14), transparent 45%);
+            color: #f8fafc;
+            min-height: 100vh;
+            min-height: 100dvh;
+        }
+
+        .page {
+            max-width: 440px;
+            min-height: 100vh;
+            min-height: 100dvh;
+            margin: 0 auto;
+            padding: calc(16px + env(safe-area-inset-top)) 18px calc(16px + env(safe-area-inset-bottom));
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            text-align: center;
+        }
+        header, .card { width: 100%; }
+
+        .badge, .status {
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            background: rgba(15,23,42,.92); border: 1px solid rgba(6,182,212,.35);
+            border-radius: 999px; padding: 6px 14px; font-size: 12px; font-weight: 700;
+        }
+        .badge { color: #22d3ee; }
+        h1 { font-size: 24px; font-weight: 900; margin-top: 10px; line-height: 1.5; }
+        .sub { color: #94a3b8; font-size: 14px; }
+
+        .status { margin-top: 10px; border-color: #1e293b; color: #cbd5e1; line-height: 1.6; }
+        .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: #fbbf24; }
+        .status[data-state="ok"]    { color: #34d399; } .status[data-state="ok"] .dot    { background: #34d399; }
+        .status[data-state="local"] { color: #67e8f9; } .status[data-state="local"] .dot { background: #22d3ee; }
+        .status[data-state="bad"]   { color: #fda4af; } .status[data-state="bad"] .dot   { background: #f43f5e; }
+
+        .link-btn { display: block; margin: 6px auto 0; background: none; border: 0; color: #67e8f9; font: 700 13px inherit; text-decoration: underline; cursor: pointer; }
+
+        .card { background: rgba(15,23,42,.85); border: 1px solid #1e293b; border-radius: 18px; padding: 14px; }
+
+        .room-form { border-color: rgba(245,158,11,.4); text-align: right; }
+        .room-form label { display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 8px; }
+        .row { display: flex; gap: 8px; }
+        .room-form input { flex: 1; min-width: 0; background: #020617; border: 1px solid #334155; border-radius: 12px; padding: 8px 12px; color: #f1f5f9; font-size: 16px; }
+        .room-form button { flex: none; background: #0891b2; color: #fff; border: 0; border-radius: 12px; padding: 0 18px; font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+
+        .board-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+        .board-head span:last-child { color: #22d3ee; font-weight: 900; }
+        .track { height: 8px; background: #020617; border-radius: 999px; overflow: hidden; }
+        .bar { height: 100%; width: 0; background: linear-gradient(to left, #22d3ee, #2563eb); transition: width .3s; }
+
+        main { display: flex; flex-direction: column; align-items: center; }
+        .lead { color: #cbd5e1; font-size: 14px; max-width: 320px; line-height: 1.8; margin-bottom: 22px; }
+
+        /* زر إضافة البكسل */
+        .tap {
+            width: min(220px, 64vw); height: min(220px, 64vw); border-radius: 50%;
+            border: 0; padding: 7px; cursor: pointer; color: #fff; font-family: inherit;
+            background: linear-gradient(135deg, #22d3ee, #2563eb 55%, #4338ca);
+            animation: pulse 2.2s infinite;
+            touch-action: manipulation; user-select: none; -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .tap-inner { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 50%; background: rgba(2,6,23,.92); }
+        .tap-icon { font-size: 40px; line-height: 1.3; }
+        .tap-title { font-size: 22px; font-weight: 900; }
+        .tap-hint { font-size: 12px; font-weight: 700; color: #22d3ee; }
+        .tap:active { transform: scale(.92); animation: none; }
+        .tap:disabled { animation: none; filter: grayscale(.85); opacity: .6; cursor: not-allowed; }
+        @keyframes pulse {
+            0%   { transform: scale(.96); box-shadow: 0 0 0 0 rgba(6,182,212,.7); }
+            70%  { transform: scale(1);   box-shadow: 0 0 0 18px rgba(6,182,212,0); }
+            100% { transform: scale(.96); box-shadow: 0 0 0 0 rgba(6,182,212,0); }
+        }
+        @media (prefers-reduced-motion: reduce) { .tap { animation: none; } }
+
+        .feedback { margin-top: 18px; min-height: 28px; font-size: 14px; font-weight: 800; color: #34d399; }
+        .feedback[data-tone="info"] { color: #cbd5e1; }
+        .feedback[data-tone="warn"] { color: #fcd34d; }
+        .feedback[data-tone="bad"]  { color: #fda4af; }
+        .feedback[data-tone="done"] { color: #67e8f9; }
+
+        .count { font-size: 14px; color: #94a3b8; }
+        .count strong { color: #22d3ee; font-size: 20px; font-weight: 900; margin-inline-start: 4px; }
+
+        details { width: 100%; font-size: 12px; color: #94a3b8; text-align: right; }
+        summary { cursor: pointer; text-align: center; }
+        dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin-top: 8px; background: #0f172a; border-radius: 12px; padding: 10px 12px; }
+        dd { color: #e2e8f0; direction: rtl; overflow-wrap: anywhere; }
+
+        .static-notice { max-width: 440px; margin: 24px auto; padding: 20px; background: #451a03; border: 2px solid #f59e0b; border-radius: 18px; color: #fef3c7; line-height: 1.9; font-size: 15px; }
+        .static-notice h2 { font-size: 19px; margin-bottom: 8px; }
+    </style>
+</head>
+<body>
+
+    <!-- تظهر هذه الرسالة فقط إذا لم تعمل برمجة الصفحة (عرض الملف كمعاينة) -->
+    <div id="staticNotice" class="static-notice">
+        <h2>⚠️ زر إضافة البكسل غير مفعّل هنا</h2>
+        <p>أنت تعرض الملف في <strong>عارض ملفات</strong> (مثل Google Drive أو واتساب)، وهو لا يشغّل برمجة الصفحة.</p>
+        <p>امسح باركود البوث أو افتح <strong>رابط الصفحة المنشور على الإنترنت</strong> في متصفح Chrome أو Safari.</p>
+    </div>
+
+    <div id="app" class="page" hidden>
+        <header>
+            <div class="badge"><bdi dir="ltr">&lt;/&gt;</bdi><span>جماعة تقنية المعلومات • IT Club</span></div>
+            <h1>جدار فن البكسل التفاعلي</h1>
+            <p class="sub">مهرجان الأنشطة الطلابية (6 – 9 ديسمبر)</p>
+            <div id="mobileConn" class="status" data-state="wait" role="status" aria-live="polite">
+                <span class="dot"></span>
+                <span id="mobileConnText">جاري الاتصال بشاشة البوث...</span>
+            </div>
+            <button type="button" id="mobileRetryBtn" class="link-btn" hidden>إعادة المحاولة الآن</button>
+        </header>
+
+        <!-- إدخال رمز البوث يدوياً عند غيابه من الرابط أو تعذر الاتصال -->
+        <form id="roomForm" class="card room-form" hidden>
+            <label for="roomInput">رمز البوث (يظهر لدى المنظمين في إعدادات الرابط)</label>
+            <div class="row">
+                <input id="roomInput" type="text" dir="ltr" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="itclub-xxxxxxxx">
+                <button type="submit">اتصال</button>
+            </div>
+        </form>
+
+        <div id="mobileBoardCard" class="card" hidden>
+            <div class="board-head">
+                <span id="mobileBoardTitle"></span>
+                <span id="mobileBoardPercent" dir="ltr">0%</span>
+            </div>
+            <div class="track"><div id="mobileBoardBar" class="bar"></div></div>
+        </div>
+
+        <main>
+            <p class="lead">اضغط على الزر لإضافة بكسلاتك الملونة والمساهمة في كشف اللوحة على شاشة البوث!</p>
+            <button type="button" id="mobileTapBtn" class="tap" disabled>
+                <span class="tap-inner">
+                    <span class="tap-icon">🎨</span>
+                    <span class="tap-title">أضف بكسل</span>
+                    <span id="mobileTapHint" class="tap-hint">بانتظار الاتصال...</span>
+                </span>
+            </button>
+            <div id="mobileFeedback" class="feedback" role="status" aria-live="polite"></div>
+        </main>
+
+        <div class="card count">مساهماتك في هذه الجلسة: <strong id="mobileUserClicks">0</strong></div>
+
+        <details>
+            <summary>تفاصيل الاتصال (للمنظمين)</summary>
+            <dl>
+                <dt>رمز البوث</dt><dd id="diagRoom"></dd>
+                <dt>طريقة الفتح</dt><dd id="diagOpen"></dd>
+                <dt>مكتبة الاتصال</dt><dd id="diagLib"></dd>
+                <dt>خادم الاتصال</dt><dd id="diagServer"></dd>
+                <dt>شاشة البوث</dt><dd id="diagBooth"></dd>
+                <dt>مسار الاتصال</dt><dd id="diagRoute">—</dd>
+                <dt>آخر خطأ</dt><dd id="diagError">لا يوجد</dd>
+            </dl>
+        </details>
+    </div>
+
+<script>
+(() => {
+    "use strict";
+
+    // =====================================================================
+    // 1) الإعدادات والأدوات
+    //    القيم التالية يجب أن تطابق ما في ملف اللوحة index.html
+    // =====================================================================
+    const APP_KEY = "itclub_pw_v6";
+    const CHANNEL_NAME = "itclub_pixel_wall_v6";     // قناة الاحتياط المحلية
+    const HEARTBEAT_MS = 4000;                       // نبضة الزائر
+    const STALE_MS = 13000;                          // مهلة اعتبار الاتصال منقطعاً
+    const PEER_SOURCES = [                           // مصدر أساسي ثم احتياطي
+        "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js",
+        "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"
+    ];
+
+    // خادم TURN (من Metered): يُستخدم عندما تمنع الشبكة الاتصال المباشر.
+    // يجب أن تتطابق هذه القيم في الملفين، ويُنصح بحذفها من لوحة Metered بعد المهرجان.
+    const TURN_LOGIN = { username: "6804d42d0c6c177e96689faf", credential: "Cx/CaAH/tts2s5oi" };
+    const PEER_OPTIONS = {
+        config: {
+            iceServers: [
+                { urls: "stun:stun.relay.metered.ca:80" },
+                { urls: "turn:global.relay.metered.ca:80", ...TURN_LOGIN },
+                { urls: "turn:global.relay.metered.ca:80?transport=tcp", ...TURN_LOGIN },
+                { urls: "turn:global.relay.metered.ca:443", ...TURN_LOGIN },
+                { urls: "turns:global.relay.metered.ca:443?transport=tcp", ...TURN_LOGIN }
+            ]
+        }
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const params = new URLSearchParams(location.search);
+
+    // البرمجة تعمل: نخفي التنبيه ونظهر الصفحة
+    $("staticNotice").remove();
+    $("app").hidden = false;
+
+    function randomId(length) {
+        const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+        const bytes = crypto.getRandomValues(new Uint8Array(length));
+        return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+    }
+
+    // قناة البث المحلية (تعمل بين نوافذ المتصفح نفسه)
+    function openChannel() {
+        try { return "BroadcastChannel" in window ? new BroadcastChannel(CHANNEL_NAME) : null; }
+        catch { return null; }
+    }
+
+    // تحميل ملف برمجي بمهلة زمنية
+    function loadScript(src) {
+        return new Promise((resolve) => {
+            const tag = document.createElement("script");
+            const timer = setTimeout(resolve, 8000);
+            tag.src = src;
+            tag.onload = () => { clearTimeout(timer); resolve(); };
+            tag.onerror = () => { clearTimeout(timer); tag.remove(); resolve(); };
+            document.head.appendChild(tag);
+        });
+    }
+
+    let libraryPromise = null;
+    function loadPeerLibrary() {
+        if (!libraryPromise) {
+            libraryPromise = (async () => {
+                for (const src of PEER_SOURCES) {
+                    if (window.Peer) break;
+                    await loadScript(src);
+                }
+                if (!window.Peer) libraryPromise = null;   // نسمح بإعادة المحاولة
+                return Boolean(window.Peer);
+            })();
+        }
+        return libraryPromise;
+    }
+
+    // =====================================================================
+    // 2) الاتصال بشاشة البوث
+    // =====================================================================
+    const rawRoom = params.get("host") || "";
+    const roomId = /^[A-Za-z0-9_-]{1,64}$/.test(rawRoom) ? rawRoom : "";
+    const isOnlinePage = location.protocol === "https:" || location.protocol === "http:";
+    const clientId = "v-" + randomId(10);
+    // وضع الفحص: إضافة &relay=1 إلى الرابط تُجبر الاتصال على المرور بخادم TURN
+    const forceRelay = params.get("relay") === "1";
+    const peerOptions = forceRelay
+        ? { ...PEER_OPTIONS, config: { ...PEER_OPTIONS.config, iceTransportPolicy: "relay" } }
+        : PEER_OPTIONS;
+    const channel = openChannel();
+    const clicksKey = `${APP_KEY}:visitorClicks:${roomId}`;
+
+    let sessionClicks = 0;
+    try { sessionClicks = parseInt(sessionStorage.getItem(clicksKey), 10) || 0; } catch { /* تجاهل */ }
+    $("mobileUserClicks").textContent = sessionClicks;
+
+    let peer = null;
+    let conn = null;
+    let p2pSeen = 0;           // آخر رد وصل عبر الاتصال المباشر
+    let localSeen = 0;         // آخر رد وصل عبر القناة المحلية
+    let retryTimer = null;
+    let connectTimer = null;
+    let retryDelay = 2000;
+    let p2pProblem = "";       // وصف آخر مشكلة اتصال
+    let lastTapAt = 0;
+    let feedbackTimer = null;
+    let routeText = "";        // وصف مسار الاتصال الحالي
+    const startedAt = Date.now();
+    const pendingTaps = new Map();
+
+    const p2pAlive = () => Boolean(conn && conn.open && Date.now() - p2pSeen < STALE_MS);
+    const localAlive = () => Date.now() - localSeen < STALE_MS;
+
+    function message(type, extra = {}) {
+        return { type, room: roomId, clientId, ...extra };
+    }
+
+    function setStatus(text, state) {
+        $("mobileConn").dataset.state = state;
+        $("mobileConnText").textContent = text;
+    }
+
+    function refreshStatus() {
+        const direct = p2pAlive();
+        const local = !direct && localAlive();
+        const connected = direct || local;
+
+        if (direct) setStatus("متصل بشاشة البوث مباشرة ✓", "ok");
+        else if (local) setStatus("متصل محلياً بشاشة البوث ✓", "local");
+        else if (!roomId) setStatus("امسح الباركود من شاشة البوث أو أدخل رمز البوث", "bad");
+        else if (p2pProblem) setStatus(p2pProblem, "bad");
+        else setStatus("جاري الاتصال بشاشة البوث...", "wait");
+
+        $("mobileTapBtn").disabled = !connected;
+        $("mobileTapHint").textContent = connected ? "انقر للمشاركة المباشرة" : "بانتظار الاتصال...";
+        const waitedLong = Date.now() - startedAt >= 5000;
+        $("mobileRetryBtn").hidden = connected || !roomId || !waitedLong;
+        $("roomForm").hidden = connected || (Boolean(roomId) && !waitedLong);
+
+        // التفاصيل التشخيصية
+        $("diagRoom").textContent = roomId || "غير موجود في الرابط";
+        $("diagOpen").textContent = isOnlinePage ? "رابط على الإنترنت ✓" : "ملف محلي (استخدم الرابط المنشور)";
+        $("diagLib").textContent = window.Peer ? "محمّلة ✓" : "لم تُحمّل بعد";
+        $("diagServer").textContent = peer && peer.open ? "متصل ✓" : "غير متصل";
+        $("diagBooth").textContent = direct ? "متصلة ✓" : local ? "اتصال محلي ✓" : "لا يوجد رد";
+        $("diagRoute").textContent = (direct && routeText ? routeText : "—") + (forceRelay ? " (وضع فحص TURN)" : "");
+    }
+
+    function destroyPeer() {
+        clearTimeout(connectTimer);
+        const old = peer;
+        peer = null;
+        conn = null;
+        p2pSeen = 0;
+        routeText = "";
+        if (old) old.destroy();
+    }
+
+    function scheduleReconnect(reason) {
+        p2pProblem = reason;
+        destroyPeer();
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(connectDirect, retryDelay);
+        retryDelay = Math.min(retryDelay * 1.5, 10000);
+        refreshStatus();
+    }
+
+    // إنشاء اتصال WebRTC جديد مع شاشة البوث
+    async function connectDirect() {
+        clearTimeout(retryTimer);
+        destroyPeer();
+        if (!roomId) return;
+        if (!window.Peer && !(await loadPeerLibrary())) {
+            scheduleReconnect("تعذر تحميل مكتبة الاتصال، تحقق من الإنترنت");
+            return;
+        }
+        destroyPeer();   // ربما بدأت محاولة أخرى أثناء التحميل
+
+        const current = new window.Peer(peerOptions);
+        peer = current;
+        connectTimer = setTimeout(() => {
+            $("diagError").textContent = "انتهت مهلة الاتصال (قد تكون الشبكة تمنع الاتصال المباشر)";
+            scheduleReconnect("تعذر الاتصال، جرّب شبكة أخرى. تتم إعادة المحاولة...");
+        }, 15000);
+
+        current.on("open", () => {
+            if (peer !== current) return;
+            const link = current.connect(roomId, { reliable: true, metadata: { clientId } });
+            conn = link;
+            link.on("open", () => {
+                if (conn !== link) return;
+                clearTimeout(connectTimer);
+                p2pSeen = Date.now();
+                retryDelay = 2000;
+                p2pProblem = "";
+                link.send(message("HELLO"));
+                refreshStatus();
+                setTimeout(() => detectRoute(link), 1500);
+            });
+            link.on("data", (data) => { if (conn === link) handleReply(data, "p2p"); });
+            link.on("close", () => { if (conn === link) scheduleReconnect("انقطع الاتصال، تتم إعادة المحاولة..."); });
+            link.on("error", () => { if (conn === link) scheduleReconnect("حدث خلل في الاتصال، تتم إعادة المحاولة..."); });
+        });
+        current.on("error", (err) => {
+            if (peer !== current) return;
+            $("diagError").textContent = String(err.type || err.message || "غير معروف");
+            if (err.type === "browser-incompatible") {
+                clearTimeout(connectTimer);
+                p2pProblem = "هذا المتصفح لا يدعم الاتصال، افتح الرابط في Chrome أو Safari";
+                refreshStatus();
+                return;
+            }
+            scheduleReconnect(err.type === "peer-unavailable"
+                ? "شاشة البوث غير متصلة حالياً، تتم إعادة المحاولة..."
+                : "تعذر الاتصال بالشبكة، تتم إعادة المحاولة...");
+        });
+        current.on("disconnected", () => {
+            // الاتصال المباشر القائم يستمر حتى لو انقطع خادم الإشارة
+            if (peer === current && !(conn && conn.open)) scheduleReconnect("تعذر الاتصال بالشبكة، تتم إعادة المحاولة...");
+        });
+    }
+
+    // معرفة مسار الاتصال الفعلي: مباشر أم عبر الخادم الوسيط
+    async function detectRoute(link) {
+        try {
+            const stats = await link.peerConnection.getStats();
+            let pair = null;
+            stats.forEach((r) => {
+                if (r.type === "transport" && r.selectedCandidatePairId) pair = stats.get(r.selectedCandidatePairId);
+            });
+            if (!pair) stats.forEach((r) => {
+                if (r.type === "candidate-pair" && r.state === "succeeded" && r.nominated) pair = r;
+            });
+            if (!pair || conn !== link) return;
+            const relayed = [pair.localCandidateId, pair.remoteCandidateId]
+                .some((id) => stats.get(id)?.candidateType === "relay");
+            routeText = relayed ? "عبر خادم TURN ✓" : "مباشر بين الجهازين";
+            refreshStatus();
+        } catch { /* بعض المتصفحات لا توفر هذه المعلومة */ }
+    }
+
+    // =====================================================================
+    // 3) التفاعل مع الزائر
+    // =====================================================================
+    function showFeedback(text, tone = "ok", ms = 1800) {
+        const box = $("mobileFeedback");
+        box.dataset.tone = tone;
+        box.textContent = text;
+        clearTimeout(feedbackTimer);
+        feedbackTimer = setTimeout(() => { box.textContent = ""; }, ms);
+    }
+
+    function showBoardState(state) {
+        if (!state) return;
+        $("mobileBoardCard").hidden = false;
+        $("mobileBoardTitle").textContent = String(state.title || "");
+        const percent = Math.max(0, Math.min(100, Number(state.percent) || 0));
+        $("mobileBoardPercent").textContent = `${percent}%`;
+        $("mobileBoardBar").style.width = `${percent}%`;
+    }
+
+    function handleReply(data, via) {
+        if (!data || typeof data !== "object") return;
+        if (via === "local" && data.to !== clientId) return;
+        if (data.type !== "PONG" && data.type !== "ACK") return;
+
+        if (via === "p2p") { p2pSeen = Date.now(); retryDelay = 2000; p2pProblem = ""; }
+        else localSeen = Date.now();
+
+        showBoardState(data.state);
+
+        if (data.type === "ACK" && pendingTaps.has(data.tapId)) {
+            clearTimeout(pendingTaps.get(data.tapId));
+            pendingTaps.delete(data.tapId);
+            if (data.revealed > 0) {
+                sessionClicks++;
+                $("mobileUserClicks").textContent = sessionClicks;
+                try { sessionStorage.setItem(clicksKey, sessionClicks); } catch { /* تجاهل */ }
+                showFeedback(data.state?.complete
+                    ? "🎉 أنت من أكمل اللوحة! شكراً لمشاركتك"
+                    : `✨ وصلت ${data.revealed} بكسل إلى شاشة البوث!`);
+            } else if (data.state?.complete) {
+                showFeedback("🎉 اللوحة مكتملة! شكراً لكم", "done", 3000);
+            } else {
+                showFeedback("على مهلك قليلاً ثم انقر مجدداً 😉", "warn");
+            }
+        }
+        refreshStatus();
+    }
+
+    function sendDirectOrLocal(msg) {
+        if (p2pAlive()) { conn.send(msg); return true; }
+        if (channel && localAlive()) { channel.postMessage(msg); return true; }
+        return false;
+    }
+
+    function heartbeat() {
+        if (conn && conn.open) {
+            conn.send(message("PING"));
+            if (p2pSeen && Date.now() - p2pSeen > STALE_MS) scheduleReconnect("انقطع الاتصال، تتم إعادة المحاولة...");
+        }
+        if (channel) channel.postMessage(message("PING"));
+        refreshStatus();
+    }
+
+    $("mobileTapBtn").addEventListener("click", () => {
+        const now = Date.now();
+        if (now - lastTapAt < 220) return;
+        lastTapAt = now;
+
+        const tapId = `${clientId}-${now}`;
+        if (!sendDirectOrLocal(message("TAP", { tapId }))) {
+            showFeedback("لم تُرسل النقرة، لا يوجد اتصال حالياً", "bad");
+            refreshStatus();
+            return;
+        }
+        if (navigator.vibrate) navigator.vibrate(20);
+        showFeedback("جاري الإرسال...", "info", 4500);
+        pendingTaps.set(tapId, setTimeout(() => {
+            pendingTaps.delete(tapId);
+            showFeedback("لم يصل تأكيد من شاشة البوث، حاول مجدداً", "warn", 3000);
+        }, 4000));
+    });
+
+    $("mobileRetryBtn").addEventListener("click", () => { retryDelay = 2000; p2pProblem = ""; connectDirect(); heartbeat(); });
+
+    $("roomInput").value = roomId;
+    $("roomForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const code = $("roomInput").value.trim();
+        if (!/^[A-Za-z0-9_-]{4,40}$/.test(code)) {
+            showFeedback("رمز غير صالح، تأكد من كتابته كما هو", "bad", 3000);
+            return;
+        }
+        const url = new URL(location.href);
+        url.searchParams.set("host", code);
+        if (url.href === location.href) location.reload();
+        else location.replace(url.href);
+    });
+
+    if (channel) channel.onmessage = (event) => handleReply(event.data, "local");
+
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState !== "visible") return;
+        if (roomId && !p2pAlive()) connectDirect();
+        heartbeat();
+    });
+    window.addEventListener("online", connectDirect);
+    window.addEventListener("pagehide", () => {
+        if (conn && conn.open) conn.send(message("BYE"));
+        if (channel) channel.postMessage(message("BYE"));
+    });
+    window.addEventListener("pageshow", (e) => { if (e.persisted) { connectDirect(); heartbeat(); } });
+
+    connectDirect();
+    heartbeat();
+    setInterval(heartbeat, HEARTBEAT_MS);
+    setInterval(refreshStatus, 1000);
+})();
+</script>
+</body>
+</html>
